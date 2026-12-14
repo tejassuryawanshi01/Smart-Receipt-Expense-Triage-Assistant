@@ -1,96 +1,75 @@
-# Smart Content Brief & Summarizer
+# Smart Receipt & Expense Triage Assistant
 
-An interactive LLM-powered web application built with **Python**, **Streamlit**, and the **Google Gemini API (`google-genai`)**. It turns messy notes or long articles into exact reading metrics, a validated JSON content brief, and a live-streamed executive summary.
+A Jupyter Notebook mini-project that builds an end-to-end expense triage pipeline using the Google GenAI Python SDK (`gemini-3.5-flash-lite`). It accepts raw text descriptions and/or receipt images, extracts structured expense records, converts foreign currencies to INR via function calling, applies automated triage rules, logs entries to local CSV and JSON ledgers, streams a summary back to the user, and reports per-request token usage and API costs.
 
-**Repository:** [Ai-Smart-Content-Brief-Summarizer-Mini-Project](https://github.com/tejassuryawanshi01/Ai-Smart-Content-Brief-Summarizer-Mini-Project.git)
+## Features
 
-## Preview
-
-![Smart Content Brief & Summarizer UI](assets/screenshot.png)
-
-## Key Features
-
-- **Model Selection**: Switch between `gemini-3.5-flash` (default) and `gemini-3.5-flash-lite` directly from the UI.
-- **Function Calling for Exact Metrics**: Calls the deterministic Python helper `analyze_text_metrics` (200 words per minute default) via Gemini tool calling to calculate `word_count` and `estimated_read_minutes`.
-- **Structured JSON Outputs**: Generates a schema-enforced content brief (`response_mime_type="application/json"`) validated with Pydantic (`ContentBrief`).
-- **Real-Time Streaming Summary**: Streams a tailored summary live into the Streamlit UI via `generate_content_stream` and `st.write_stream`.
-- **Secure API Key Handling**: Loads `GEMINI_API_KEY` from `.env` using `python-dotenv` (`.env` is excluded via `.gitignore`).
-
-## How It Works
-
-When you click **Generate Brief & Summary**, the app runs a 3-step pipeline:
-
-1. **Text Metrics (Function Calling)**
-   Gemini invokes `analyze_text_metrics(text, words_per_minute=200)` and reports the word count and estimated reading time in minutes.
-2. **Structured Content Brief (Pydantic JSON)**
-   Gemini returns structured JSON matching the `ContentBrief` model:
-   - `title`: Concise, engaging working title
-   - `audience`: Primary target reader
-   - `tone`: `"practical"`, `"analytical"`, or `"conversational"`
-   - `key_takeaways`: List of 3 to 5 core takeaways
-   - `suggested_format`: `"blog_post"`, `"newsletter"`, or `"short_guide"`
-3. **Live Executive Summary (Streaming)**
-   Uses the generated `ContentBrief` (`audience`, `tone`, and `key_takeaways`) alongside the original source text to stream a direct, engaging summary.
-
-## Tech Stack
-
-- **Python** 3.10+
-- **[google-genai](https://pypi.org/project/google-genai/)** — Official Google GenAI SDK
-- **[Pydantic](https://docs.pydantic.dev/)** — Schema definition and JSON validation
-- **[Streamlit](https://streamlit.io/)** — Interactive web UI and streaming display
-- **[python-dotenv](https://pypi.org/project/python-dotenv/)** — Local `.env` environment variable loading
+- **Multimodal & Text Input**: Process either plain-text expense notes, receipt images (loaded with Pillow), or both together via `process_expense()`.
+- **Structured Output Extraction**: Enforces a Pydantic schema (`ExpenseItem`) with JSON output for `expense_date`, `merchant`, `amount`, `currency`, `category`, and `items_summary`.
+- **Automated Currency Conversion**: Uses Gemini function calling (`convert_currency`) to convert `INR`, `USD`, `EUR`, `GBP`, and `AED` amounts into `INR`.
+- **Rule-Based Expense Triage & Ledger Persistence**: Logs verified entries via `log_expense_to_ledger` into both `expenses_ledger.csv` and `expenses_ledger.json` with automated triage statuses:
+  - `HIGH_PRIORITY_REVIEW`: `amount_inr >= 5000`
+  - `MEDIUM_REVIEW`: `category == "Travel & Transport"` and `amount_inr >= 1500`
+  - `AUTO_APPROVED`: all other expenses
+- **Streaming Summary**: Streams a formatted summary of the logged expense using `generate_content_stream`.
+- **Token & Cost Reporting**: `CostTracker` aggregates input/output tokens across all pipeline steps and reports estimated cost in USD and INR.
 
 ## Project Structure
 
 ```text
-Ai-Smart-Content-Brief-Summarizer-Mini-Project/
-├── assets/
-│   └── screenshot.png  # Application UI screenshot
-├── app.py              # Main Streamlit application and Gemini 3-step pipeline
-├── requirements.txt    # Python dependencies
-├── .gitignore          # Excludes .env, virtual environments, and cache files
-├── .env                # Local environment variables (not committed)
-└── README.md           # Project documentation
+.
+├── Smart Receipt & Expense Triage Assistant.ipynb   # Main notebook with full pipeline & example
+├── README.md                                        # Project documentation
+└── .gitignore                                       # Git ignore rules
 ```
 
-## Setup & Run
+Running the notebook generates:
+- `expenses_ledger.csv` — CSV ledger of triaged expenses
+- `expenses_ledger.json` — JSON ledger of triaged expenses
 
-1. **Clone the repository:**
+## Prerequisites
+
+- Python 3.12+ (tested with a `conda_venv` Python 3.12.15 Jupyter kernel)
+- A Google Gemini API key
+
+## Installation
+
+1. Create and activate a virtual environment (optional, recommended):
    ```bash
-   git clone https://github.com/tejassuryawanshi01/Ai-Smart-Content-Brief-Summarizer-Mini-Project.git
-   cd Ai-Smart-Content-Brief-Summarizer-Mini-Project
+   python -m venv .venv
+   # Windows PowerShell
+   .\.venv\Scripts\Activate.ps1
+   # macOS / Linux
+   source .venv/bin/activate
    ```
 
-2. **Create and activate a virtual environment (recommended):**
-   - Windows (PowerShell):
-     ```powershell
-     python -m venv .venv
-     .venv\Scripts\Activate.ps1
-     ```
-   - macOS / Linux:
-     ```bash
-     python3 -m venv .venv
-     source .venv/bin/activate
-     ```
-
-3. **Install dependencies:**
+2. Install the required packages:
    ```bash
-   pip install -r requirements.txt
-   ```
-
-4. **Configure your Gemini API key:**
-   Create a `.env` file in the project root and add your key:
-   ```env
-   GEMINI_API_KEY=your_actual_gemini_api_key_here
-   ```
-
-5. **Run the application:**
-   ```bash
-   streamlit run app.py
+   pip install google-genai pillow pydantic jupyter
    ```
 
 ## Usage
 
-1. Choose a Gemini model (`gemini-3.5-flash` or `gemini-3.5-flash-lite`) in the **Select Gemini Model** dropdown.
-2. Paste your source text or raw notes into the text area (or test with the pre-filled sample text).
-3. Click **Generate Brief & Summary** to view the text metrics, JSON content brief, and live-streamed summary.
+1. Open `Smart Receipt & Expense Triage Assistant.ipynb` in Jupyter Lab, Jupyter Notebook, or VS Code.
+2. In the first code cell, replace `"Your API Key"` in `API_KEY` with your Gemini API key (or set `API_KEY = ""` to be prompted at runtime).
+3. Run the cells sequentially:
+   - **Cell 1**: Sets up `ExpenseItem`, `convert_currency()`, `log_expense_to_ledger()`, and `CostTracker`.
+   - **Cell 2**: Defines `process_expense()` and runs a sample text expense (`"Paid 24 USD for cloud hosting services on Vercel today."`).
+4. To test with a receipt image, uncomment Example 2 in the second code cell and supply a valid `image_path`:
+   ```python
+   process_expense(
+       client,
+       image_path="receipt.jpg",
+       text_input="Log this receipt.",
+   )
+   ```
+
+## Expense Categories
+
+The `ExpenseItem` schema classifies expenses into one of the following categories:
+- `Food & Dining`
+- `Travel & Transport`
+- `Groceries`
+- `Utilities & Bills`
+- `Shopping`
+- `Other`
